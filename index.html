@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Web Music Player</title>
+  <style>
+    :root{
+      --bg:#0f172a;/* slate-900 */
+      --panel:#111827;/* gray-900 */
+      --muted:#94a3b8;/* slate-400 */
+      --text:#e5e7eb;/* gray-200 */
+      --accent:#22d3ee;/* cyan-400 */
+      --card:#0b1220;
+      --border:#1f2937;
+    }
+    .light{
+      --bg:#f3f4f6;/* gray-100 */
+      --panel:#ffffff;/* white */
+      --muted:#6b7280;/* gray-500 */
+      --text:#111827;/* gray-900 */
+      --accent:#06b6d4;/* cyan-500 */
+      --card:#ffffff;
+      --border:#e5e7eb;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial; background:var(--bg); color:var(--text);
+      min-height:100vh; display:grid; grid-template-rows:auto 1fr auto;
+    }
+    header{
+      display:flex; align-items:center; gap:12px; padding:16px 20px; border-bottom:1px solid var(--border); background:var(--panel); position:sticky; top:0; z-index:10;
+    }
+    header h1{font-size:18px; font-weight:700; margin:0; letter-spacing:.2px}
+    .spacer{flex:1}
+    .btn, button{appearance:none; border:1px solid var(--border); background:var(--card); color:var(--text); padding:8px 12px; border-radius:12px; cursor:pointer}
+    .btn:hover{border-color:var(--accent)}
+    input[type="file"]{display:none}
+    .file-label{border:1px dashed var(--border); background:transparent}
+    .wrap{display:grid; grid-template-columns:320px 1fr; gap:16px; padding:16px;}
+    .panel{background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:12px}
+    .panel h2{margin:0 0 8px 0; font-size:14px; color:var(--muted); text-transform:uppercase; letter-spacing:.12em}
+    .search{display:flex; gap:8px; margin-bottom:8px}
+    .search input{flex:1; padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:var(--card); color:var(--text)}
+    .tags{display:flex; gap:8px; flex-wrap:wrap; margin-top:4px}
+    .tag{font-size:12px; padding:4px 8px; border:1px solid var(--border); border-radius:999px; color:var(--muted)}
+    ul#playlist{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; max-height:58vh; overflow:auto}
+    .track{display:grid; grid-template-columns:1fr auto; align-items:center; gap:10px; padding:10px; border:1px solid var(--border); border-radius:12px; background:var(--card)}
+    .track.active{border-color:var(--accent); box-shadow:0 0 0 2px color-mix(in oklab, var(--accent) 40%, transparent)}
+    .meta{display:flex; flex-direction:column}
+    .title{font-weight:600}
+    .subtitle{font-size:12px; color:var(--muted)}
+    .row{display:flex; align-items:center; gap:8px}
+    .row .btn{padding:6px 10px}
+    .controls{display:grid; gap:12px; align-content:start}
+    .transport{display:flex; align-items:center; gap:10px}
+    .transport .btn{padding:10px 12px}
+    .range{width:100%}
+    .timeline{display:grid; grid-template-columns:auto 1fr auto; gap:10px; align-items:center}
+    .muted{color:var(--muted)}
+    .footer{padding:10px 16px; border-top:1px solid var(--border); background:var(--panel);}
+    .empty{padding:12px; border:1px dashed var(--border); border-radius:12px; color:var(--muted); text-align:center}
+    .small{font-size:12px; color:var(--muted)}
+    .hidden{display:none}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Music Player</h1>
+    <label for="file" class="btn file-label">➕ Add Songs</label>
+    <input id="file" type="file" accept="audio/*" multiple />
+    <button id="saveBtn" class="btn" title="Save playlist to your browser">💾 Save</button>
+    <button id="clearBtn" class="btn" title="Clear saved playlist">🧹 Clear</button>
+    <div class="spacer"></div>
+    <button id="themeBtn" class="btn" title="Toggle theme">🌓 Theme</button>
+  </header>
+
+  <main class="wrap">
+    <aside class="panel">
+      <h2>Playlist</h2>
+      <div class="search">
+        <input id="search" placeholder="Search by title, artist, genre…" />
+      </div>
+      <div class="tags" id="facetBar"></div>
+      <ul id="playlist"></ul>
+      <div id="emptyState" class="empty">No tracks yet. Use <b>Add Songs</b> to upload MP3/OGG/WAV.</div>
+    </aside>
+
+    <section class="panel">
+      <h2>Now Playing</h2>
+      <div id="now" class="muted small">Nothing playing</div>
+
+      <div class="controls">
+        <div class="timeline">
+          <span id="curTime" class="small">0:00</span>
+          <input id="seek" type="range" min="0" max="100" value="0" class="range" />
+          <span id="dur" class="small">0:00</span>
+        </div>
+
+        <div class="transport">
+          <button id="prev" class="btn" title="Previous">⏮️</button>
+          <button id="play" class="btn" title="Play/Pause">▶️</button>
+          <button id="next" class="btn" title="Next">⏭️</button>
+          <button id="mute" class="btn" title="Mute">🔈</button>
+          <input id="vol" type="range" min="0" max="1" step="0.01" value="1" class="range" title="Volume" />
+        </div>
+
+        <div class="row">
+          <button id="edit" class="btn" title="Edit metadata for selected track">✏️ Edit</button>
+          <button id="moveUp" class="btn" title="Move up">⬆️</button>
+          <button id="moveDown" class="btn" title="Move down">⬇️</button>
+          <button id="remove" class="btn" title="Remove from playlist">🗑️</button>
+        </div>
+
+        <div id="help" class="small muted">Tip: Filenames like <i>Artist - Title [Genre].mp3</i> will be auto‑parsed.</div>
+      </div>
+      <audio id="audio"></audio>
+    </section>
+  </main>
+
+  <footer class="footer small">All data stays in your browser using Object URLs and localStorage.
+  </footer>
+
+<script>
+(function(){
+  const els = {
+    body: document.body,
+    file: document.getElementById('file'),
+    playlist: document.getElementById('playlist'),
+    empty: document.getElementById('emptyState'),
+    search: document.getElementById('search'),
+    facetBar: document.getElementById('facetBar'),
+    now: document.getElementById('now'),
+    seek: document.getElementById('seek'),
+    cur: document.getElementById('curTime'),
+    dur: document.getElementById('dur'),
+    play: document.getElementById('play'),
+    prev: document.getElementById('prev'),
+    next: document.getElementById('next'),
+    vol: document.getElementById('vol'),
+    mute: document.getElementById('mute'),
+    edit: document.getElementById('edit'),
+    remove: document.getElementById('remove'),
+    moveUp: document.getElementById('moveUp'),
+    moveDown: document.getElementById('moveDown'),
+    audio: document.getElementById('audio'),
+    themeBtn: document.getElementById('themeBtn'),
+    saveBtn: document.getElementById('saveBtn'),
+    clearBtn: document.getElementById('clearBtn')
+  };
+
+  /** State **/
+  let tracks = []; // {id,name,artist,genre,url,duration}
+  let index = -1; // current index
+  let filter = { q:"", artist:null, genre:null };
+
+  const uid = () => Math.random().toString(36).slice(2,9);
+
+  function parseFromFilename(name){
+    // "Artist - Title [Genre].mp3"
+    const base = name.replace(/\.[^.]+$/, '');
+    const genreMatch = base.match(/\[(.+?)\]\s*$/);
+    const genre = genreMatch ? genreMatch[1] : '';
+    const left = base.replace(/\s*\[(.+?)\]\s*$/, '');
+    const bits = left.split(' - ');
+    return {
+      title: bits.length>1 ? bits.slice(1).join(' - ') : base,
+      artist: bits.length>1 ? bits[0] : '',
+      genre
+    }
+  }
+
+  function humanTime(sec){
+    if(!isFinite(sec)) return '0:00';
+    const m = Math.floor(sec/60);
+    const s = Math.floor(sec%60).toString().padStart(2,'0');
+    return `${m}:${s}`;
+  }
+
+  function render(){
+    // Filter + facets
+    const q = filter.q.toLowerCase();
+    const visible = tracks.filter(t=>{
+      const hit = (t.name+t.artist+t.genre).toLowerCase().includes(q);
+      const okArtist = !filter.artist || t.artist===filter.artist;
+      const okGenre = !filter.genre || t.genre===filter.genre;
+      return hit && okArtist && okGenre;
+    });
+
+    // Facets
+    const artists = [...new Set(tracks.map(t=>t.artist).filter(Boolean))];
+    const genres = [...new Set(tracks.map(t=>t.genre).filter(Boolean))];
+    els.facetBar.innerHTML = '';
+    const makeTag = (kind,val)=>{
+      const b = document.createElement('button');
+      b.className='tag'; b.textContent=`${kind}: ${val}`; b.onclick=()=>{ filter[kind]= (filter[kind]===val? null: val); render(); };
+      if(filter[kind]===val){ b.style.borderColor='var(--accent)'; b.style.color='var(--text)'; }
+      return b;
+    }
+    artists.forEach(a=>els.facetBar.appendChild(makeTag('artist',a)));
+    genres.forEach(g=>els.facetBar.appendChild(makeTag('genre',g)));
+
+    // Playlist
+    els.playlist.innerHTML='';
+    visible.forEach(t=>{
+      const li = document.createElement('li'); li.className='track'+(tracks[index]?.id===t.id?' active':'');
+      li.dataset.id = t.id;
+      const meta = document.createElement('div'); meta.className='meta';
+      const title = document.createElement('div'); title.className='title'; title.textContent = t.name || 'Untitled';
+      const sub = document.createElement('div'); sub.className='subtitle'; sub.textContent = [t.artist,t.genre].filter(Boolean).join(' • ') || '—';
+      meta.append(title, sub);
+      const row = document.createElement('div'); row.className='row';
+      const playBtn = document.createElement('button'); playBtn.className='btn'; playBtn.textContent='▶️'; playBtn.title = 'Play';
+      const select = ()=>{
+        index = tracks.findIndex(x=>x.id===t.id); start();
+      };
+      playBtn.onclick = select; li.onclick = (e)=>{ if(e.target===playBtn) return; select(); };
+      const dur = document.createElement('span'); dur.className='small muted'; dur.textContent = t.duration? humanTime(t.duration): '—';
+      row.append(playBtn, dur);
+      li.append(meta,row);
+      els.playlist.appendChild(li);
+    });
+
+    els.empty.classList.toggle('hidden', tracks.length>0);
+  }
+
+  async function addFiles(files){
+    for(const file of files){
+      const parsed = parseFromFilename(file.name);
+      const url = URL.createObjectURL(file);
+      const id = uid();
+      const t = { id, url, name: parsed.title, artist: parsed.artist, genre: parsed.genre, duration: 0 };
+      tracks.push(t);
+      // get duration
+      await getDuration(url).then(d=>{ t.duration=d; render(); }).catch(()=>{});
+    }
+    persistTemp();
+    render();
+    if(index===-1 && tracks.length) { index = 0; start(false); }
+  }
+
+  function getDuration(url){
+    return new Promise((res,rej)=>{
+      const a = new Audio();
+      a.preload='metadata';
+      a.src=url; a.addEventListener('loadedmetadata',()=> res(a.duration||0));
+      a.addEventListener('error',rej);
+    });
+  }
+
+  function start(play=true){
+    if(index<0 || index>=tracks.length) return;
+    const t = tracks[index];
+    els.audio.src = t.url;
+    els.now.textContent = `${t.name || 'Untitled'}${t.artist? ' — '+t.artist: ''}${t.genre? ' ['+t.genre+']': ''}`;
+    if(play) els.audio.play();
+    els.play.textContent = '⏸️';
+    render();
+  }
+
+  function next(delta){
+    if(!tracks.length) return;
+    index = (index + delta + tracks.length) % tracks.length; start();
+  }
+
+  function persistSaved(){
+    // Save only serializable data (not object URLs)
+    const data = tracks.map(({id,name,artist,genre,duration})=>({id,name,artist,genre,duration}));
+    localStorage.setItem('music.playlist', JSON.stringify({data, index}));
+  }
+  function persistTemp(){
+    // store blob URLs so refresh keeps working within session
+    sessionStorage.setItem('music.urls', JSON.stringify(tracks.map(t=>t.url)));
+  }
+  function loadSaved(){
+    try{
+      const saved = JSON.parse(localStorage.getItem('music.playlist')||'null');
+      const urls = JSON.parse(sessionStorage.getItem('music.urls')||'[]');
+      if(saved && Array.isArray(saved.data)){
+        tracks = saved.data.map((t,i)=>({ ...t, url: urls[i] || '' }));
+        index = saved.index ?? -1;
+      }
+    }catch(e){}
+  }
+
+  // Event wiring
+  els.file.addEventListener('change', e=> addFiles(e.target.files));
+  els.search.addEventListener('input', e=>{ filter.q = e.target.value; render(); });
+  els.play.addEventListener('click', ()=>{
+    if(!els.audio.src) return start();
+    if(els.audio.paused){ els.audio.play(); els.play.textContent='⏸️'; } else { els.audio.pause(); els.play.textContent='▶️'; }
+  });
+  els.prev.addEventListener('click', ()=> next(-1));
+  els.next.addEventListener('click', ()=> next(1));
+  els.vol.addEventListener('input', e=> els.audio.volume = +e.target.value);
+  els.mute.addEventListener('click', ()=>{ els.audio.muted = !els.audio.muted; els.mute.textContent = els.audio.muted? '🔇':'🔈'; });
+  els.seek.addEventListener('input', e=>{ const p = +e.target.value/100; els.audio.currentTime = (els.audio.duration||0)*p; });
+
+  els.audio.addEventListener('timeupdate', ()=>{
+    if(!isFinite(els.audio.duration)) return;
+    els.cur.textContent = humanTime(els.audio.currentTime||0);
+    els.dur.textContent = humanTime(els.audio.duration||0);
+    els.seek.value = Math.floor((els.audio.currentTime/els.audio.duration)*100);
+  });
+  els.audio.addEventListener('ended', ()=> next(1));
+
+  // edit metadata
+  els.edit.addEventListener('click', ()=>{
+    if(index<0) return;
+    const t = tracks[index];
+    const name = prompt('Track title:', t.name||'') ?? t.name;
+    const artist = prompt('Artist:', t.artist||'') ?? t.artist;
+    const genre = prompt('Genre:', t.genre||'') ?? t.genre;
+    Object.assign(t, {name, artist, genre});
+    render(); persistSaved();
+  });
+  els.remove.addEventListener('click', ()=>{
+    if(index<0) return; const id = tracks[index].id; tracks = tracks.filter(t=>t.id!==id); index = Math.min(index, tracks.length-1); render(); persistSaved();
+  });
+  els.moveUp.addEventListener('click', ()=>{
+    if(index<=0) return; const tmp = tracks[index-1]; tracks[index-1]=tracks[index]; tracks[index]=tmp; index--; render(); persistSaved();
+  });
+  els.moveDown.addEventListener('click', ()=>{
+    if(index<0 || index>=tracks.length-1) return; const tmp = tracks[index+1]; tracks[index+1]=tracks[index]; tracks[index]=tmp; index++; render(); persistSaved();
+  });
+
+  // theme
+  const THEME_KEY='music.theme';
+  function applyTheme(){ const t = localStorage.getItem(THEME_KEY)||'dark'; document.documentElement.classList.toggle('light', t==='light'); }
+  els.themeBtn.addEventListener('click', ()=>{ const cur = localStorage.getItem(THEME_KEY)||'dark'; localStorage.setItem(THEME_KEY, cur==='dark'?'light':'dark'); applyTheme(); });
+
+  // save/clear
+  els.saveBtn.addEventListener('click', ()=>{ persistSaved(); alert('Playlist saved locally. Note: actual audio files are not saved. Reopen this page in the same tab/session to keep object URLs.'); });
+  els.clearBtn.addEventListener('click', ()=>{ if(confirm('Clear saved playlist?')){ localStorage.removeItem('music.playlist'); render(); }});
+
+  // init
+  applyTheme();
+  loadSaved();
+  render();
+  if(index>=0 && tracks[index]) start(false);
+})();
+</script>
+</body>
+</html>
